@@ -2,12 +2,20 @@
 #include "testing/Allocation.h"
 #include "testing/ParameterContract.h"
 #include "testing/Signals.h"
+#include "ui/NumericInput.h"
 #include <new>
 #include <iostream>
 
 int main()
 {
     if (!kit::heapProbeWorks()) return 11;
+    using sui::parseDisplayValue;
+    if (parseDisplayValue(" 125 % ", "%") != 1.25 || parseDisplayValue("50", "%") != 0.5 ||
+        parseDisplayValue("250ms", "s") != 0.25 || parseDisplayValue("1,5 s", "s") != 1.5 ||
+        parseDisplayValue("2X", "x") != 2 || parseDisplayValue("+3.5 db", "dB") != 3.5 ||
+        parseDisplayValue("-6dB", "dB") != -6 || parseDisplayValue("1.25", "") != 1.25) return 12;
+    for (auto bad : {"", " ", "nan", "Inf", "-Infinity", "1e1000", "7 dB", "2..1", "2 % %", "3 4", "1%oops"})
+        if (parseDisplayValue(bad, "%")) return 13;
     kit::Generator a, b;
     float power = 0;
     for (int i = 0; i < 4096; ++i)

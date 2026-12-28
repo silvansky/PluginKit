@@ -1,4 +1,5 @@
 #include "Widgets.h"
+#include "NumericInput.h"
 
 namespace sui
 {
@@ -161,6 +162,32 @@ ValueField::ValueField (juce::RangedAudioParameter& p, float numberPt, float uni
     {
         param->beginChangeGesture();
         param->setValueNotifyingHost (param->getValueForText (t));
+        param->endChangeGesture();
+    };
+}
+
+void ValueField::setNumericInput (juce::String unit, std::function<void (double)> setter)
+{
+    jassert (param != nullptr || setter);
+    onEdit = [this, suffix = unit.toStdString(), apply = std::move (setter)] (const juce::String& text)
+    {
+        const auto value = parseDisplayValue (text.toStdString(), suffix);
+        // Keep the editor seed in sync even if a rejected or rounded edit leaves
+        // the cached display value unchanged on the next timer tick.
+        setText (unitText.isEmpty() ? numberText : numberText + " " + unitText, juce::dontSendNotification);
+        if (! value || ! isEnabled()) return;
+        if (apply)
+        {
+            apply (*value);
+            return;
+        }
+        if (param == nullptr) return;
+        const auto& range = param->getNormalisableRange();
+        const auto plain = std::clamp (*value, (double) range.start, (double) range.end);
+        const auto normalised = param->convertTo0to1 ((float) plain);
+        if (juce::approximatelyEqual (param->getValue(), normalised)) return;
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (normalised);
         param->endChangeGesture();
     };
 }

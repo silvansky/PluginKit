@@ -46,9 +46,11 @@ See [AGENTS.md](AGENTS.md) for standalone verification. The consumer contract ex
 
 `scripts/check.py` checks the test inventory, runs CTest, then verifies native timer delivery, renders and error paths. On macOS it also inspects the three Release bundles for trace symbols and accidental test library dependencies. Pass the plugin name, required test names, optional design size and repeated scenarios. macOS requires the AU test. Code 77 means the system audio component service was unavailable. The AU test loads the specified bundle without installation. The separate install script takes the built component path and defaults to user scope. It backs up an existing component and runs auval. System installation requires --system.
 
+For projects using the shared widgets, include `testing/Widgets.h` in the contract test and call `kit::widgetTests(state, id)` with a continuous linear 0..1 parameter. The probe synthesizes slider events and checks the host gesture count, typed percentages, reset, host feedback and inherited help without opening a desktop window.
+
 ## Optional modules
 
-- Compile ui/LookAndFeel.cpp and ui/Widgets.cpp together for the sui palette, fonts, accent inheritance, switches, editable values and sliders. Canvas.h keeps design coordinates fixed while the editor scales.
+- Compile ui/LookAndFeel.cpp and ui/Widgets.cpp together for the sui palette, fonts, accent inheritance, switches, editable values and sliders. Canvas.h keeps design coordinates fixed while the editor scales. Call `ValueField::setNumericInput("%")` for a percentage mapped to a fraction. The other units are `s` (also accepts ms), `x`, `dB` and an empty string. Bare values use the display unit. Invalid input leaves the setting and automation untouched. Unattached fields can pass a setter as the second argument.
 - Presets use the APVTS root, a plugin name and presetVersion 1. Bind a child after initializing defaults to refresh plugin-specific snapshots on recall. The LEGACY argument enables old unversioned trees for consumers with that history. Reconfigure CMake after changing the XML bank. Host programs use only embedded entries. Authoring is available in Debug, Release Standalone, and explicitly opted-in Release plugins.
 - diagnostics/Trace.h provides KIT_TRACE_MEMBER and KIT_TRACE_BLOCK for Debug. Set KIT_DISABLE_TRACE consistently across all translation units to opt out. Each instance has one audio producer and one message-thread consumer.
 

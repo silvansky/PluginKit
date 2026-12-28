@@ -73,6 +73,8 @@ public:
     /** Unattached: `onEdit` is the only way text gets anywhere, so the owner must set it. */
     ValueField (float numberPt, float unitPt, juce::String help);
 
+    /** Accept a number with the display unit. Unattached fields supply a setter. */
+    void setNumericInput (juce::String unit, std::function<void (double)> setter = {});
     void setDisplay (const juce::String& number, const juce::String& unit);
     void setNumberColour (juce::Colour);
     void setMono (bool);
