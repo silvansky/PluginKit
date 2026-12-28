@@ -1,0 +1,24 @@
+name: core
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, windows-2022, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - run: python3 scripts/check.py --help
+      - shell: bash
+        run: bash -n scripts/install-au.sh

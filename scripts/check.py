@@ -29,6 +29,22 @@ shot = build / (args.plugin + 'Shot')
 if sys.platform == 'win32':
     shot = build / 'Release' / (args.plugin + 'Shot.exe')
 
+if sys.platform == 'darwin':
+    # Standalone builds using a custom JUCE entry point have a separate target.
+    products = build / (args.plugin + '_artefacts') / 'Release'
+    app = products / 'Standalone' / (args.plugin + '.app')
+    if not app.exists():
+        app = build / (args.plugin + '_Standalone_artefacts') / 'Release' / (args.plugin + '.app')
+    for bundle in (app, products / 'AU' / (args.plugin + '.component'),
+                   products / 'VST3' / (args.plugin + '.vst3')):
+        binary = bundle / 'Contents' / 'MacOS' / args.plugin
+        symbols = subprocess.check_output(['nm', '-a', binary])
+        if b'3kit5Trace' in symbols or b'kit::Trace' in symbols:
+            sys.exit(f'Debug trace found in {binary}')
+        if b'KitDarwinHeap' in subprocess.check_output(['otool', '-L', binary]):
+            sys.exit(f'Test allocator linked into {binary}')
+    print('Release bundles are free of trace symbols and test allocator dependencies')
+
 
 def invoke(*options, valid=True):
     result = subprocess.run([shot, *options], timeout=45)
@@ -46,6 +62,8 @@ def render(name, *options, scale=1):
         sys.exit(f'Wrong dimensions: {path}')
 
 
+if sys.platform in ('win32', 'darwin'):
+    invoke('--check-timers')
 invoke('--list')
 render('default')
 render('small', scale=0.5)

@@ -5,7 +5,7 @@ Read README.md before editing. PluginKit is a public MIT repository. Keep change
 ## Boundaries
 
 - Keep signal generation and the single-producer event queue independent of JUCE. Keep processor integration, UI, AU, preset and CLI support opt-in. The consumer supplies its framework and owns layout policy, gestures, DSP, parameter IDs and migration.
-- Keep CMake functions relative to CMAKE_CURRENT_FUNCTION_LIST_DIR. Avoid a second compilation of JUCE in a test executable. Link Allocation.cpp exclusively in test binaries.
+- Keep CMake functions relative to CMAKE_CURRENT_FUNCTION_LIST_DIR. Avoid a second compilation of JUCE in a test executable. Link Allocation.cpp and the macOS heap probe exclusively in test binaries via kit_test_heap. Preserve the positive controls under optimisation.
 - Allocate before audio starts. The producer may only publish bounded POD events. Drain on the message thread. Guard every trace call in Release and exercise overflow and throttling.
 - Program indices cover embedded data only. Preserve legacy preset names and order. Validate the entire input before changing values. Keep user file access out of host program loads. Test missing fields and rejected state separately.
 - Keep the original positional Dist CLI and named Shot options. Validate all paths and values, use native event dispatch, and render without a desktop peer. Test both valid and invalid WAV paths.

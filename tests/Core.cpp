@@ -1,13 +1,13 @@
 #include "diagnostics/Events.h"
+#include "testing/Allocation.h"
 #include "testing/ParameterContract.h"
 #include "testing/Signals.h"
 #include <new>
 #include <iostream>
 
-namespace kit { void track(int*); }
-
 int main()
 {
+    if (!kit::heapProbeWorks()) return 11;
     kit::Generator a, b;
     float power = 0;
     for (int i = 0; i < 4096; ++i)

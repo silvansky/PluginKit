@@ -1,4 +1,5 @@
 include(CTest)
+include("${CMAKE_CURRENT_LIST_DIR}/Heap.cmake")
 
 function(kit_build_date plugin)
     add_custom_target(${plugin}_BuildDate ALL
@@ -27,8 +28,8 @@ endfunction()
 
 function(kit_tests plugin)
     if(BUILD_TESTING)
-        add_executable(ContractTests tests/ContractTests.cpp
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../testing/Allocation.cpp")
+        add_executable(ContractTests tests/ContractTests.cpp)
+        kit_test_heap(ContractTests)
         kit_link(ContractTests ${plugin})
         add_test(NAME contract COMMAND ContractTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/parameters.txt")
         set_tests_properties(contract PROPERTIES TIMEOUT 120)

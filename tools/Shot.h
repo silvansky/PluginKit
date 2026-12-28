@@ -49,7 +49,7 @@ struct Options
     std::optional<juce::Point<int>> hover;
     float scale = 2;
     int audio = 250, settle = 400;
-    bool list = false;
+    bool list = false, checkTimers = false;
 };
 
 inline Options parse(int argc, char** argv, bool dist, bool repeat)
@@ -84,6 +84,7 @@ inline Options parse(int argc, char** argv, bool dist, bool repeat)
     {
         const String key(argv[i++]);
         if (key == "--list") o.list = true;
+        else if (key == "--check-timers") o.checkTimers = true;
         else if (key == "--out") o.out = next();
         else if (key == "--layout") o.layout = next();
         else if (key == "--preset") o.preset = next();
@@ -129,7 +130,7 @@ inline void layout(juce::AudioProcessor& p, String name)
     require(p.setBusesLayout(buses), "Unsupported layout: " + name);
 }
 
-inline void pump(int ms)
+inline void dispatchNative(int ms)
 {
    #if JUCE_MAC
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, ms * 0.001, false);
@@ -148,7 +149,33 @@ inline void pump(int ms)
    #else
     juce::Thread::sleep(ms);
    #endif
+}
+
+inline void pump(int ms)
+{
+    dispatchNative(ms);
     juce::Timer::callPendingTimersSynchronously();
+}
+
+inline void checkTimerDispatch()
+{
+    struct Probe final : juce::Timer, juce::AsyncUpdater
+    {
+        void timerCallback() override
+        {
+            if (++ticks == 1) triggerAsyncUpdate();
+        }
+        void handleAsyncUpdate() override { delivered = true; }
+        int ticks = 0;
+        bool delivered = false;
+    } probe;
+    probe.startTimer(10);
+    // No synchronous timer fallback here. Require a posted message as well.
+    for (int i = 0; i < 100 && (probe.ticks < 2 || !probe.delivered); ++i)
+        dispatchNative(20);
+    probe.stopTimer();
+    require(probe.ticks >= 2 && probe.delivered, "Native JUCE timer/message dispatch stalled");
+    std::cout << "Native message loop delivered " << probe.ticks << " timer ticks and an async update\n";
 }
 
 inline void hover(juce::Component& editor, juce::Point<int> point)
@@ -198,6 +225,12 @@ try
 {
     auto o = parse(argc, argv, config.dist, config.repeat);
     juce::ScopedJuceInitialiser_GUI gui;
+    if (o.checkTimers)
+    {
+        require(argc == 2, "--check-timers must be used alone");
+        checkTimerDispatch();
+        return 0;
+    }
     auto processor = std::make_unique<Processor>();
     auto& p = *processor;
     layout(p, o.layout);

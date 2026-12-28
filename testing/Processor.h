@@ -1,4 +1,7 @@
 #pragma once
+#include "Allocation.h"
+#include "diagnostics/Trace.h"
+#include <type_traits>
 #include "ParameterContract.h"
 #include "Signals.h"
 #include "Transport.h"
@@ -8,7 +11,6 @@
 
 namespace kit {
 using juce::String;
-void track(int* value);
 
 inline void check(bool ok, const String& what)
 {
@@ -97,6 +99,8 @@ void roundTrip(P& p)
                   "State mismatch " + p.getParameters()[i]->getName(64));
     };
     verify();
+    q->setStateInformation(data.getData(), static_cast<int>(data.getSize() / 2));
+    verify();
     q->setStateInformation("bad", 3);
     verify();
     juce::ValueTree foreign("UnrelatedPlugin");
@@ -110,21 +114,27 @@ void roundTrip(P& p)
     for (auto* a : p.getParameters()) a->setValueNotifyingHost(a->getDefaultValue());
 }
 
+inline void checkHeap(const HeapActivity& h, const String& where)
+{
+    if (!h.empty())
+        check(false, where + " new=" + String(h.news) + " delete=" + String(h.deletes)
+              + " malloc=" + String(h.mallocs) + " calloc=" + String(h.callocs)
+              + " realloc=" + String(h.reallocs) + " free=" + String(h.frees));
+}
+
 inline void exercise(juce::AudioProcessor& p)
 {
-    int allocations = 0;
-    track(&allocations);
-    auto* one = ::operator new(8);
-    auto* two = ::operator new[](8);
-    auto* three = ::operator new(64, std::align_val_t{64});
-    track(nullptr);
-    ::operator delete(one);
-    ::operator delete[](two);
-    ::operator delete(three, std::align_val_t{64});
-    check(allocations == 3, "new/new[]/aligned probe failed");
-
+   #if !JUCE_DEBUG || defined(KIT_DISABLE_TRACE)
+    struct DisabledTrace { KIT_TRACE_MEMBER("test") };
+    static_assert(std::is_empty_v<DisabledTrace>);
+    int evaluated = 0;
+    KIT_TRACE_BLOCK(++evaluated, 0.0f);
+    check(evaluated == 0, "Disabled trace evaluated its arguments");
+   #endif
+    check(heapProbeWorks(), "Heap instrumentation failed its positive control");
     Transport host;
     p.setPlayHead(&host);
+    const juce::ScopeGuard detach([&] { p.setPlayHead(nullptr); });
     int scenarios = 0;
     for (int in : {1, 2})
     for (int out : {1, 2})
@@ -165,27 +175,25 @@ inline void exercise(juce::AudioProcessor& p)
                     for (auto* a : p.getParameters())
                     {
                         const auto id = dynamic_cast<juce::RangedAudioParameter&>(*a).getParameterID();
-                        if (!id.contains("_trig_") && !id.endsWith("_tape") && !id.startsWith("fb_"))
+                        if (!id.contains("_trig_") && !id.startsWith("fb_"))
                             a->setValueNotifyingHost(automation);
                     }
-                allocations = 0;
-                track(&allocations);
-                p.processBlock(buffer, midi);
-                track(nullptr);
+                const auto heap = measureHeap([&] { p.processBlock(buffer, midi); });
                 const auto where = String(rate) + " Hz " + String(in) + ":" + String(out) + ":" + String(side)
                                 + " block " + String(block) + " n=" + String(n) + " automation=" + String(automation);
-                check(allocations == 0, where + " new calls=" + String(allocations));
+                checkHeap(heap, where);
+                check(std::isfinite(p.getTailLengthSeconds()) && p.getTailLengthSeconds() >= 0, where + " invalid tail");
                 check(latency == p.getLatencySamples(), where + " latency changed");
                 for (int c = 0; c < out; ++c)
                     for (int i = 0; i < n; ++i)
-                        check(std::isfinite(buffer.getSample(c, i)), where);
+                        if (!std::isfinite(buffer.getSample(c, i)))
+                            check(false, where + " non-finite channel=" + String(c) + " sample=" + String(i));
                 host.advance(n, rate);
             }
             p.releaseResources();
             for (auto* a : p.getParameters()) a->setValueNotifyingHost(a->getDefaultValue());
         }
     }
-    p.setPlayHead(nullptr);
     check(scenarios > 0, "No supported layout");
     std::cout << scenarios << " layout/rate combinations checked\n";
 }
