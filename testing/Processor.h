@@ -7,6 +7,7 @@
 #include "Transport.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 
 namespace kit {
@@ -111,6 +112,19 @@ void roundTrip(P& p)
     foreign.appendChild(child, nullptr);
     restore(*q, foreign);
     verify();
+
+    // Remove one APVTS field from a valid session. A new instance must
+    // retain its default for that field and restore every present value.
+    auto xml = juce::AudioProcessor::getXmlFromBinary(data.getData(), static_cast<int>(data.getSize()));
+    check(xml != nullptr, "Expected XML session");
+    auto partial = juce::ValueTree::fromXml(*xml);
+    const auto missing = partial.getChildWithProperty("id", first->getParameterID());
+    check(missing.isValid(), "Missing saved parameter " + first->getParameterID());
+    partial.removeChild(missing, nullptr);
+    q = std::make_unique<P>();
+    restore(*q, partial);
+    first->setValueNotifyingHost(first->getDefaultValue());
+    verify();
     for (auto* a : p.getParameters()) a->setValueNotifyingHost(a->getDefaultValue());
 }
 
@@ -156,18 +170,22 @@ inline void exercise(juce::AudioProcessor& p)
             juce::MidiBuffer midi;
             Generator gen;
             constexpr int sizes[] {1, 64, 127, 512, 11, 127, 64, 1, 512, 83};
-            for (int block = 0; block < 10; ++block)
+            constexpr Signal signals[] { Signal::silence, Signal::impulse, Signal::constant, Signal::sine, Signal::noise };
+            constexpr int blockCount = static_cast<int>(std::size(sizes));
+            constexpr int signalCount = static_cast<int>(std::size(signals));
+            for (int block = 0; block < blockCount * signalCount; ++block)
             {
                 if (block == 1) { host.bpm = 95; host.meter = {7, 8}; }
                 if (block == 2) host.playing = false;
                 if (block == 3) { host.playing = true; host.ppq = 0; }
                 if (block == 4) host.valid = false;
-                const int n = sizes[block];
+                const int n = sizes[block % blockCount];
+                const int signal = (block + block / blockCount) % signalCount;
                 juce::AudioBuffer<float> buffer(juce::jmax(in + side, out), n);
                 gen.sample = 0;
                 for (int i = 0; i < n; ++i)
                 {
-                    auto x = gen.next(static_cast<Signal>(block % 5), rate);
+                    auto x = gen.next(signals[signal], rate);
                     for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.setSample(c, i, x);
                 }
                 const float automation = static_cast<float>(block % 3) * 0.5f;
@@ -180,7 +198,8 @@ inline void exercise(juce::AudioProcessor& p)
                     }
                 const auto heap = measureHeap([&] { p.processBlock(buffer, midi); });
                 const auto where = String(rate) + " Hz " + String(in) + ":" + String(out) + ":" + String(side)
-                                + " block " + String(block) + " n=" + String(n) + " automation=" + String(automation);
+                                + " block " + String(block) + " n=" + String(n)
+                                + " signal=" + String(signal) + " automation=" + String(automation);
                 checkHeap(heap, where);
                 check(std::isfinite(p.getTailLengthSeconds()) && p.getTailLengthSeconds() >= 0, where + " invalid tail");
                 check(latency == p.getLatencySamples(), where + " latency changed");
