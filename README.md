@@ -48,6 +48,18 @@ See [AGENTS.md](AGENTS.md) for standalone verification. The consumer contract ex
 
 For projects using the shared widgets, include `testing/Widgets.h` in the contract test and call `kit::widgetTests(state, id)` with a continuous linear 0..1 parameter. The probe synthesizes slider events and checks the host gesture count, typed percentages, reset, host feedback and inherited help without opening a desktop window.
 
+### Trace integration tests
+
+The default build has no JUCE dependency. With a local JUCE checkout, configure
+a separate directory for each configuration. Repeat with Release to verify that
+the trace is compiled out. Both builds also test an explicit `KIT_DISABLE_TRACE`.
+
+```sh
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DKIT_JUCE_SOURCE_DIR=/path/to/JUCE
+cmake --build build-debug --config Debug
+ctest --test-dir build-debug -C Debug --output-on-failure --no-tests=error
+```
+
 ## Optional modules
 
 - Compile ui/LookAndFeel.cpp and ui/Widgets.cpp together for the sui palette, fonts, accent inheritance, switches, editable values and sliders. Canvas.h keeps design coordinates fixed while the editor scales. Call `ValueField::setNumericInput("%")` for a percentage mapped to a fraction. The other units are `s` (also accepts ms), `x`, `dB` and an empty string. Bare values use the display unit. Invalid input leaves the setting and automation untouched. Unattached fields can pass a setter as the second argument.

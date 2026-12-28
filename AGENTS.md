@@ -23,6 +23,10 @@ bash -n scripts/install-au.sh
 python3 scripts/check.py --help
 ```
 
+For trace changes, supply a local JUCE checkout with `-DKIT_JUCE_SOURCE_DIR=/path/to/JUCE`.
+Build and run CTest in both Debug and Release. The optional tests exercise a worker thread,
+queue overflow, throttling, message-thread delivery and the explicit opt-out.
+
 For changes using JUCE, build at least one consumer for each affected JUCE major. Run the exact check.py invocation from each consumer workflow. Inspect PNGs and compare at the same OS, font and scale. For a CLI migration, exercise legacy commands too. Report compiler warnings, skipped audio services and untested platforms. Installation, publishing and tag creation require an explicit request.
 
 Commit shared changes here first. Pin each consumer to a published commit with its own submodule update. Do not advance unrelated consumers or track a branch at configure time.
