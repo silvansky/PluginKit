@@ -1,4 +1,5 @@
 #pragma once
+#include "ParameterContract.h"
 #include "Signals.h"
 #include "Transport.h"
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -43,23 +44,41 @@ inline void restore(juce::AudioProcessor& p, const juce::ValueTree& tree)
     restore(p, state);
 }
 
-inline String schema(juce::AudioProcessor& p)
+inline String schema(juce::AudioProcessor& p, std::istream* reference = nullptr)
 {
     String result;
+    std::string row;
     for (auto* a : p.getParameters())
     {
         auto& r = dynamic_cast<juce::RangedAudioParameter&>(*a);
         const auto& range = r.getNormalisableRange();
-        result << r.getParameterID() << " v" << r.getVersionHint() << " "
-               << range.start << " " << range.end << " step " << range.interval
-               << " default " << String(r.getDefaultValue(), 5);
-        for (auto value : {0.25f, 0.5f, 0.75f})
-            result << " " << String(r.convertFrom0to1(value), 3);
+        String metadata, choices;
+        metadata << r.getParameterID() << " v" << r.getVersionHint() << " "
+                 << range.start << " " << range.end << " step " << range.interval
+                 << " default " << String(r.getDefaultValue(), 5);
+        const std::array probes {r.convertFrom0to1(0.25f), r.convertFrom0to1(0.5f), r.convertFrom0to1(0.75f)};
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(&r))
             for (int i = 0; i < choice->choices.size(); ++i)
-                result << " " << choice->choices[i] << "=" << String(r.convertTo0to1(static_cast<float>(i)), 5);
-        result << "\n";
+                choices << " " << choice->choices[i] << "=" << String(r.convertTo0to1(static_cast<float>(i)), 5);
+
+        String actual = metadata;
+        for (auto probe : probes) actual << " " << String(probe, 3);
+        actual << choices;
+        if (reference != nullptr)
+        {
+            check(static_cast<bool>(std::getline(*reference, row)), "Unexpected parameter: " + actual);
+            if (row != actual.toStdString())
+            {
+                const auto diff = "\nExpected: " + String(row) + "\nActual:   " + actual;
+                check(matchesParameter(row, metadata.toStdString(), probes, range.interval == 0.0f,
+                                       choices.toStdString()), "Parameter contract changed" + diff);
+                std::cout << "Probe rounding" << diff << '\n';
+            }
+        }
+        result << actual << "\n";
     }
+    if (reference != nullptr && std::getline(*reference, row))
+        check(false, "Missing parameter: " + String(row));
     return result;
 }
 
@@ -179,7 +198,8 @@ try
     auto p = std::make_unique<P>();
     if (argc == 1) { std::cout << schema(*p); return 0; }
     const auto expected = juce::File(argv[1]).loadFileAsString().replace("\r", "");
-    check(schema(*p) == expected, "Parameter contract changed. Compare with output without arguments.");
+    std::istringstream reference(expected.toStdString());
+    schema(*p, &reference);
     roundTrip(*p);
     extra(*p);
     p.reset();

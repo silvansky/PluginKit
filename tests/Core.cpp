@@ -1,4 +1,5 @@
 #include "diagnostics/Events.h"
+#include "testing/ParameterContract.h"
 #include "testing/Signals.h"
 #include <new>
 #include <iostream>
@@ -33,5 +34,17 @@ int main()
     kit::track(nullptr);
     ::operator delete[](test);
     if (allocations != 1) return 7;
-    std::cout << "Signal, queue, throttle and allocation probes passed\n";
+    const std::string pan = "pan v1 -1 1 step 0.01 default 0.50000";
+    const auto row = pan + " -0.500 -0.000 0.500";
+    const std::array probes {-0.5f, 0.0f, 0.5f};
+    if (!kit::matchesParameter(row, pan, probes, false, "")) return 8;
+    if (kit::matchesParameter(row, pan, {-0.5f, 0.001f, 0.5f}, false, "") ||
+        kit::matchesParameter(row, "pan v1 -1 1 step 0.01 default 0.50001", probes, false, "") ||
+        kit::matchesParameter(row + " extra", pan, probes, false, "") ||
+        kit::matchesParameter(row + " 1 bar=0.50000", pan, probes, false, " 1 bar=0.50001")) return 9;
+    const std::string timeRow = "time 196.962 1984.341 7666.039";
+    if (!kit::matchesParameter(timeRow, "time", {196.962f, 1984.341f, 7666.040f}, true, "") ||
+        kit::matchesParameter(timeRow, "time", {196.962f, 1984.341f, 7666.050f}, true, "") ||
+        kit::matchesParameter(timeRow, "time", {196.962f, 1984.341f, 7666.040f}, false, "")) return 10;
+    std::cout << "Signal, queue, throttle, allocation and parameter probes passed\n";
 }
