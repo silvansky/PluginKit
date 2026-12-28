@@ -1,0 +1,57 @@
+# PluginKit
+
+C++20 development tools and editor components for independent audio plug-ins. JUCE 8 and 9 projects supply their own framework. CMake 3.22 or later is required. The core suite has no framework dependency.
+
+## Integration
+
+Add PluginKit once, commit the gitlink, then clone consumers recursively.
+
+```sh
+git submodule add https://github.com/silvansky/PluginKit.git libs/PluginKit
+git submodule update --init --recursive
+```
+
+After declaring a JUCE shared-code target named Echo, select the helpers you need.
+
+```cmake
+include(libs/PluginKit/cmake/PluginKit.cmake)
+kit_build_date(Echo)       # expects cmake/BuildDate.h.in with @BUILD_DATE@
+kit_shot(Echo)             # tools/Screenshot.cpp
+kit_tests(Echo)            # tests/ContractTests.cpp and tests/parameters.txt
+kit_au(Echo)               # optional local tools/AUSmoke.cpp for custom assertions
+kit_presets(Echo ECHO)     # optional presets/*.xml, ECHO_PRESET_DIR, ECHO_PRESET_AUTHORING
+```
+
+The shot entry point is a small adapter.
+
+```cpp
+#include "PluginProcessor.h"
+#include "tools/Shot.h"
+int main(int argc, char** argv) { return kit::shot<EchoProcessor>(argc, argv); }
+```
+
+Build EchoShot explicitly. Multi-config generators put it under the configuration directory.
+
+```sh
+cmake --build build --config Release --target EchoShot
+build/EchoShot --list
+build/EchoShot --out build/editor.png --scale 2 --layout stereo --audio 250 --settle 400
+```
+
+Use repeated `--param id=value` in plain units, choice indices, `--preset "Name"` on supported processors, `--hover x,y` in editor coordinates and `--input noise` or a mono/stereo WAV. Audio defaults to silence at 48 kHz. WAV input sets the sample rate. The default block is 512 samples with an exact final partial block. Layout accepts mono, stereo or input:output[:sidechain] channel counts. Config can opt into positional Dist commands and an editor-specific `--scene`. The timer pump uses Core Foundation on macOS and the Windows message queue on Windows.
+
+## Tests
+
+See [AGENTS.md](AGENTS.md) for standalone verification. The consumer contract executable calls `kit::tests<Processor>(argc, argv, scenario)`. Running it without arguments prints a reviewable parameter schema. Commit the reviewed result as tests/parameters.txt. CTest supplies the reference path. Tests exercise fresh-instance restore, corrupt and unrelated data, transport, block lengths, rates and layouts. The thread-local counter covers ordinary and aligned C++ new/new[] in the test executable. Direct C allocation, locks, I/O, frees, work on other threads and callback duration require separate checks.
+
+`scripts/check.py` checks the test inventory, runs CTest, then verifies renders and error paths. Pass the plugin name, required test names, optional design size and repeated scenarios. macOS requires the AU test. Code 77 means the system audio component service was unavailable. The AU test loads the specified bundle without installation. The separate install script takes the built component path and defaults to user scope. It backs up an existing component and runs auval. System installation requires --system.
+
+## Optional modules
+
+- Compile ui/LookAndFeel.cpp and ui/Widgets.cpp together for the sui palette, fonts, accent inheritance, switches, editable values and sliders. Canvas.h keeps design coordinates fixed while the editor scales.
+- Presets use the APVTS root, a plugin name and presetVersion 1. Bind a child after initializing defaults to refresh plugin-specific snapshots on recall. The LEGACY argument enables old unversioned trees for consumers with that history. Reconfigure CMake after changing the XML bank. Host programs use only embedded entries. Authoring is available in Debug, Release Standalone, and explicitly opted-in Release plugins.
+- diagnostics/Trace.h provides KIT_TRACE_MEMBER and KIT_TRACE_BLOCK for Debug. Set KIT_DISABLE_TRACE consistently across all translation units to opt out. Each instance has one audio producer and one message-thread consumer.
+
+## License and origins
+
+Copyright (c) 2026 Valentine Silvansky. [MIT](LICENSE). Preset support and build helpers derive from VarispeedDelay under its MIT option. The AU loader, installer and hover handling derive from the Dist projects. The sui components originated in FormantSweep and SweepEQ. Frameworks and linked products retain their own licenses. PluginKit includes no framework sources.
